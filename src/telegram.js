@@ -29,12 +29,45 @@ class TelegramBridge {
     return null;
   }
 
+  getUserId() {
+    return this.tg?.initDataUnsafe?.user?.id || null;
+  }
+
+  getInitData() {
+    return this.tg?.initData || '';
+  }
+
   hasCloudStorage() {
     return Boolean(
       this.tg?.CloudStorage &&
       this.tg?.initData &&
       this.tg?.isVersionAtLeast?.('6.9')
     );
+  }
+
+  loadKey(key) {
+    return new Promise((resolve) => {
+      if (!this.hasCloudStorage()) {
+        resolve(null);
+        return;
+      }
+      try {
+        this.tg.CloudStorage.getItem(key, (err, value) => {
+          resolve(err ? null : value || null);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  saveKey(key, value) {
+    if (!this.hasCloudStorage()) return;
+    try {
+      this.tg.CloudStorage.setItem(key, String(value));
+    } catch {
+      // noop
+    }
   }
 
   setHapticEnabled(enabled) {

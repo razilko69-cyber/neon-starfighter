@@ -4,12 +4,14 @@ export const POWERUP_TYPES = {
   WEAPON: { id: 'weapon', label: 'W', color: '#38f2ff', name: 'ОРУЖИЕ +' },
   SHIELD: { id: 'shield', label: 'S', color: '#34d399', name: 'ЩИТ' },
   OVERDRIVE: { id: 'overdrive', label: '⚡', color: '#fbbf24', name: 'ОВЕРДРАЙВ' },
+  DRONES: { id: 'drones', label: '🛸', color: '#a78bfa', name: 'ДРОНЫ' },
+  CRYO: { id: 'cryo', label: '❄️', color: '#60a5fa', name: 'КРИО-ПОЛЕ' },
   REPAIR: { id: 'repair', label: '+', color: '#ff5d8f', name: 'РЕМОНТ' },
 };
 
 export function createStars(width, height) {
   const stars = [];
-  const count = 88;
+  const count = 92;
   for (let i = 0; i < count; i++) {
     const layer = i % 3;
     stars.push({
@@ -29,65 +31,159 @@ export function drawPlayer(ctx, player, time) {
     ctx.globalAlpha = 0.45;
   }
 
+  const shipId = player.shipId || 'viper';
+  const primary = player.overdrive > 0 ? '#fbbf24' : player.shipColor || '#38f2ff';
+  const accent = player.shipAccent || '#a78bfa';
+
   ctx.save();
   ctx.translate(player.x, player.y);
 
-  // Небольшой крен при боковом движении
   const tilt = Math.max(-0.22, Math.min(0.22, player.vx * 0.00055));
   ctx.rotate(tilt);
 
   // Пламя двигателей
-  const flameH = 14 + Math.sin(time * 42) * 4 + (player.overdrive > 0 ? 7 : 0);
+  const flameH = 14 + Math.sin(time * 42) * 4 + (player.overdrive > 0 ? 8 : 0);
   const gradFlame = ctx.createLinearGradient(0, 12, 0, 12 + flameH);
-  gradFlame.addColorStop(0, player.overdrive > 0 ? '#fbbf24' : '#38f2ff');
+  gradFlame.addColorStop(0, primary);
   gradFlame.addColorStop(1, 'rgba(56, 242, 255, 0)');
   ctx.fillStyle = gradFlame;
-  ctx.beginPath();
-  ctx.moveTo(-8, 13);
-  ctx.lineTo(0, 14 + flameH);
-  ctx.lineTo(8, 13);
-  ctx.closePath();
-  ctx.fill();
 
-  // Свечение корпуса
-  ctx.shadowColor = player.overdrive > 0 ? '#fbbf24' : '#38f2ff';
+  if (shipId === 'titan') {
+    // Два мощных сопла
+    [-10, 10].forEach((ox) => {
+      ctx.beginPath();
+      ctx.moveTo(ox - 5, 14);
+      ctx.lineTo(ox, 16 + flameH);
+      ctx.lineTo(ox + 5, 14);
+      ctx.closePath();
+      ctx.fill();
+    });
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-8, 13);
+    ctx.lineTo(0, 14 + flameH);
+    ctx.lineTo(8, 13);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.shadowColor = primary;
   ctx.shadowBlur = 16;
-
-  // Крылья
-  ctx.fillStyle = '#0e254d';
-  ctx.strokeStyle = player.overdrive > 0 ? '#fbbf24' : '#38f2ff';
+  ctx.strokeStyle = primary;
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -24);
-  ctx.lineTo(22, 12);
-  ctx.lineTo(12, 16);
-  ctx.lineTo(6, 10);
-  ctx.lineTo(-6, 10);
-  ctx.lineTo(-12, 16);
-  ctx.lineTo(-22, 12);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
 
-  // Внутренняя броня и кабина
-  ctx.fillStyle = '#e0faff';
-  ctx.beginPath();
-  ctx.moveTo(0, -16);
-  ctx.lineTo(6, 4);
-  ctx.lineTo(0, 8);
-  ctx.lineTo(-6, 4);
-  ctx.closePath();
-  ctx.fill();
+  if (shipId === 'phantom') {
+    // Стремительный узкий разведчик с обратной стреловидностью
+    ctx.fillStyle = '#1e103d';
+    ctx.beginPath();
+    ctx.moveTo(0, -27);
+    ctx.lineTo(10, -4);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(14, 17);
+    ctx.lineTo(6, 9);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-6, 9);
+    ctx.lineTo(-14, 17);
+    ctx.lineTo(-24, 6);
+    ctx.lineTo(-10, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(4.5, 2);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(-4.5, 2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shipId === 'titan') {
+    // Массивный тяжёлый штурмовик
+    ctx.fillStyle = '#330c22';
+    ctx.beginPath();
+    ctx.moveTo(0, -23);
+    ctx.lineTo(14, -12);
+    ctx.lineTo(26, 2);
+    ctx.lineTo(22, 16);
+    ctx.lineTo(10, 15);
+    ctx.lineTo(6, 11);
+    ctx.lineTo(-6, 11);
+    ctx.lineTo(-10, 15);
+    ctx.lineTo(-22, 16);
+    ctx.lineTo(-26, 2);
+    ctx.lineTo(-14, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe4ef';
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(8, 2);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(-8, 2);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Стриж (классический неоновый перехватчик)
+    ctx.fillStyle = '#0e254d';
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(22, 12);
+    ctx.lineTo(12, 16);
+    ctx.lineTo(6, 10);
+    ctx.lineTo(-6, 10);
+    ctx.lineTo(-12, 16);
+    ctx.lineTo(-22, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#e0faff';
+    ctx.beginPath();
+    ctx.moveTo(0, -16);
+    ctx.lineTo(6, 4);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-6, 4);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // Боковые турели при прокачке оружия
   if (player.weaponLevel >= 2) {
-    ctx.fillStyle = '#ff3b9a';
-    ctx.fillRect(-16, 2, 3, 9);
-    ctx.fillRect(13, 2, 3, 9);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-16, 1, 3, 9);
+    ctx.fillRect(13, 1, 3, 9);
   }
 
   ctx.restore();
   ctx.globalAlpha = 1;
+
+  // Орбитальные боевые дроны-спутники
+  if (player.dronesTimer > 0) {
+    for (let i = 0; i < 2; i++) {
+      const angle = time * 3.8 + i * Math.PI;
+      const dx = player.x + Math.cos(angle) * 44;
+      const dy = player.y + Math.sin(angle) * 28;
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.shadowColor = '#a78bfa';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#c4b5fd';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(7, 3);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-7, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   // Энергощит
   if (player.shield) {
@@ -99,7 +195,7 @@ export function drawPlayer(ctx, player, time) {
     ctx.shadowColor = '#34d399';
     ctx.shadowBlur = 14;
     ctx.beginPath();
-    ctx.arc(0, 0, 31 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 32 * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(52, 211, 153, 0.09)';
@@ -162,7 +258,6 @@ export function drawEnemy(ctx, enemy, time) {
     ctx.fillStyle = '#fbbf24';
     ctx.fillRect(-10, -4, 20, 8);
   } else if (enemy.type === 'dasher') {
-    // Предупреждающий прицельный луч перед рывком
     if (enemy.state === 'aim') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 77, 109, 0.45)';
@@ -183,6 +278,35 @@ export function drawEnemy(ctx, enemy, time) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  } else if (enemy.type === 'sniper') {
+    // Лазерный луч наведения к цели
+    if (enemy.aiming && enemy.aimAngle !== undefined) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(enemy.aimAngle) * 560, Math.sin(enemy.aimAngle) * 560);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = flash ? '#ffffff' : '#0b2538';
+    ctx.beginPath();
+    ctx.moveTo(0, 21);
+    ctx.lineTo(12, 4);
+    ctx.lineTo(18, -14);
+    ctx.lineTo(0, -8);
+    ctx.lineTo(-18, -14);
+    ctx.lineTo(-12, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38f2ff';
+    ctx.beginPath();
+    ctx.arc(0, 2, 4, 0, Math.PI * 2);
+    ctx.fill();
   } else if (enemy.isBoss) {
     const pulse = Math.sin(time * 6) * 2.5;
     ctx.fillStyle = flash ? '#ffffff' : '#220926';
@@ -200,19 +324,16 @@ export function drawEnemy(ctx, enemy, time) {
     ctx.fill();
     ctx.stroke();
 
-    // Реакторное ядро
     ctx.fillStyle = flash ? '#ffffff' : '#ff3b9a';
     ctx.beginPath();
     ctx.arc(0, 2, 13 + pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // Боковые пушки
     ctx.fillStyle = '#fbbf24';
     ctx.fillRect(-46, 8, 8, 16);
     ctx.fillRect(38, 8, 8, 16);
   }
 
-  // Мини-полоска HP для повреждённых не-боссов с >1 HP
   if (!enemy.isBoss && enemy.hp < enemy.maxHp) {
     const bw = enemy.radius * 1.9;
     const pct = Math.max(0, enemy.hp / enemy.maxHp);

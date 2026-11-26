@@ -37,17 +37,35 @@ export class StarfighterGame {
 
     this.score = 0;
     this.kills = 0;
+    this.bossesKilled = 0;
+    this.gemsCollected = 0;
+    this.empUsed = 0;
     this.wave = 1;
     this.combo = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
-    this.empCharge = 0; // 0..100
+    this.empCharge = 0;
+    this.cryoTimer = 0;
     this.shake = 0;
 
     this.waveRemaining = 0;
     this.spawnTimer = 0;
     this.waveCooldown = 0;
     this.bossActive = false;
+
+    this.loadout = {
+      ship: {
+        id: 'viper',
+        color: '#38f2ff',
+        accent: '#a78bfa',
+        baseLives: 3,
+        fireRateMul: 1,
+        damageMul: 1,
+        critChance: 0.08,
+        startShield: false,
+      },
+      upgrades: { damage: 0, magnet: 0, emp: 0, armor: 0 },
+    };
 
     this.keys = new Set();
     this.pointer = {
@@ -102,7 +120,6 @@ export class StarfighterGame {
       this.pointer.lastX = e.clientX;
       this.pointer.lastY = e.clientY;
 
-      // Относительное управление 1.18x: палец не загораживает корабль
       const nextX = this.player.x + dx * 1.18;
       const nextY = this.player.y + dy * 1.18;
       this.player.vx = dx * 32;
@@ -139,16 +156,27 @@ export class StarfighterGame {
     });
   }
 
-  start() {
+  start(loadout) {
     sound.unlock();
+    if (loadout) {
+      this.loadout = loadout;
+    }
+
+    const ship = this.loadout.ship;
+    const up = this.loadout.upgrades || {};
+
     this.state = 'playing';
     this.score = 0;
     this.kills = 0;
+    this.bossesKilled = 0;
+    this.gemsCollected = 0;
+    this.empUsed = 0;
     this.wave = 1;
     this.combo = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
     this.empCharge = 35;
+    this.cryoTimer = 0;
     this.shake = 0;
 
     this.bullets = [];
@@ -165,13 +193,24 @@ export class StarfighterGame {
       y: this.height * 0.78,
       vx: 0,
       radius: 15,
-      lives: 3,
-      maxLives: 4,
+      shipId: ship.id,
+      shipColor: ship.color,
+      shipAccent: ship.accent,
+      lives: ship.baseLives,
+      maxLives: Math.max(4, ship.baseLives + 1),
       weaponLevel: 1,
-      shield: false,
+      shield: Boolean(ship.startShield || (up.armor || 0) >= 3),
       overdrive: 0,
+      dronesTimer: 0,
+      droneFireTimer: 0,
       invuln: 1.4,
       fireTimer: 0,
+      damageMul: ship.damageMul * (1 + (up.damage || 0) * 0.15),
+      fireRateMul: ship.fireRateMul,
+      critChance: ship.critChance,
+      magnetRadius: 150 + (up.magnet || 0) * 45,
+      empGainMul: 1 + (up.emp || 0) * 0.2,
+      armorLevel: up.armor || 0,
     };
 
     this.startWave(1);
@@ -201,6 +240,7 @@ export class StarfighterGame {
     this.enemyBullets = [];
     this.powerups = [];
     this.gems = [];
+    this.cryoTimer = 0;
     this.callbacks.onBossUpdate?.(null);
   }
 
@@ -209,6 +249,14 @@ export class StarfighterGame {
     const isBossWave = waveNum % 3 === 0;
     this.bossActive = isBossWave;
     this.waveCooldown = 1.4;
+
+    // Бонус брони: шанс получить щит на старте новой волны
+    if (waveNum > 1 && this.player && !this.player.shield && this.player.armorLevel > 0) {
+      if (Math.random() < this.player.armorLevel * 0.15) {
+        this.player.shield = true;
+        this.addFloatingText(this.player.x, this.player.y - 34, 'БРОНЯ: ЩИТ!', '#34d399');
+      }
+    }
 
     if (isBossWave) {
       this.waveRemaining = 0;
@@ -232,7 +280,7 @@ export class StarfighterGame {
 
   spawnBoss(waveNum, name) {
     const tier = Math.floor(waveNum / 3);
-    const maxHp = 65 + tier * 55;
+    const maxHp = 68 + tier * 58;
     const boss = {
       type: 'boss',
       isBoss: true,
@@ -245,7 +293,7 @@ export class StarfighterGame {
       hp: maxHp,
       maxHp,
       color: '#ff3b9a',
-      scoreValue: 1200 * tier,
+      scoreValue: 1300 * tier,
       hitFlash: 0,
       fireTimer: 1.1,
       patternStep: 0,
@@ -260,10 +308,10 @@ export class StarfighterGame {
     const w = this.wave;
     const roll = Math.random();
     let type = 'scout';
-    if (w >= 2 && roll > 0.62 && roll <= 0.84) type = 'striker';
-    else if (w >= 3 && roll > 0.84 && roll <= 0.94) type = 'dasher';
-    else if (w >= 2 && roll > 0.94) type = 'tank';
-    else if (w >= 4 && roll > 0.48 && roll <= 0.62) type = 'tank';
+    if (w >= 4 && roll > 0.85) type = 'sniper';
+    else if (w >= 2 && roll > 0.58 && roll <= 0.77) type = 'striker';
+    else if (w >= 3 && roll > 0.77 && roll <= 0.85) type = 'dasher';
+    else if (w >= 2 && roll > 0.45 && roll <= 0.58) type = 'tank';
 
     const margin = 34;
     const x = margin + Math.random() * (this.width - margin * 2);
@@ -325,7 +373,7 @@ export class StarfighterGame {
         y: -28,
         targetY: 115 + Math.random() * 55,
         vy: 140,
-        state: 'enter', // enter -> aim -> dash
+        state: 'enter',
         aimTimer: 0.95,
         radius: 15,
         hp: Math.round(3 * hpScale),
@@ -335,12 +383,33 @@ export class StarfighterGame {
         hitFlash: 0,
         age: 0,
       });
+    } else if (type === 'sniper') {
+      this.enemies.push({
+        type,
+        x,
+        y: -30,
+        targetY: 88 + Math.random() * 75,
+        vy: 135,
+        radius: 17,
+        hp: Math.round(5 * hpScale),
+        maxHp: Math.round(5 * hpScale),
+        color: '#38bdf8',
+        scoreValue: 240,
+        hitFlash: 0,
+        aiming: false,
+        aimAngle: Math.PI / 2,
+        fireTimer: 1.1,
+        burstLeft: 0,
+        burstDelay: 0,
+        age: 0,
+      });
     }
   }
 
   triggerEmp() {
     if (this.state !== 'playing' || this.empCharge < 100) return;
     this.empCharge = 0;
+    this.empUsed += 1;
     sound.playEmp();
     telegram.impact('heavy');
     this.shake = 16;
@@ -355,16 +424,14 @@ export class StarfighterGame {
       lineWidth: 6,
     });
 
-    // Сжигаем все вражеские пули и превращаем их в искры
     for (const b of this.enemyBullets) {
       this.spawnParticles(b.x, b.y, '#38f2ff', 4, 90);
     }
     this.enemyBullets = [];
 
-    // Мощный урон всем врагам
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      this.damageEnemy(e, e.isBoss ? 22 : 999, i);
+      this.damageEnemy(e, e.isBoss ? 25 * this.player.damageMul : 999, i, false);
     }
 
     this.addFloatingText(this.player.x, this.player.y - 40, 'EMP ИМПУЛЬС!', '#38f2ff');
@@ -373,32 +440,83 @@ export class StarfighterGame {
 
   firePlayerWeapons() {
     const p = this.player;
-    const speed = -640;
-    const color = p.overdrive > 0 ? '#fbbf24' : '#38f2ff';
-    const dmg = p.overdrive > 0 ? 1.35 : 1;
+    const speed = -650;
+    const isCrit = Math.random() < p.critChance;
+    const color = isCrit ? '#fbbf24' : p.overdrive > 0 ? '#fde047' : p.shipColor;
+    const baseDmg = p.damageMul * (p.overdrive > 0 ? 1.3 : 1) * (isCrit ? 2 : 1);
+
+    const pushBullet = (x, y, vx, vy, mul = 1, col = color, r = 4) => {
+      this.bullets.push({
+        x,
+        y,
+        vx,
+        vy,
+        dmg: baseDmg * mul,
+        crit: isCrit,
+        color: col,
+        r: isCrit ? r + 0.9 : r,
+      });
+    };
 
     if (p.weaponLevel === 1) {
-      this.bullets.push({ x: p.x, y: p.y - 24, vx: 0, vy: speed, dmg, color, r: 4 });
+      pushBullet(p.x, p.y - 24, 0, speed, 1, color, 4);
     } else if (p.weaponLevel === 2) {
-      this.bullets.push({ x: p.x - 10, y: p.y - 18, vx: 0, vy: speed, dmg, color, r: 4 });
-      this.bullets.push({ x: p.x + 10, y: p.y - 18, vx: 0, vy: speed, dmg, color, r: 4 });
+      pushBullet(p.x - 10, p.y - 18, 0, speed, 1, color, 4);
+      pushBullet(p.x + 10, p.y - 18, 0, speed, 1, color, 4);
     } else if (p.weaponLevel === 3) {
-      this.bullets.push({ x: p.x, y: p.y - 24, vx: 0, vy: speed, dmg: dmg * 1.1, color, r: 4.5 });
-      this.bullets.push({ x: p.x - 14, y: p.y - 12, vx: -62, vy: speed * 0.96, dmg, color, r: 3.8 });
-      this.bullets.push({ x: p.x + 14, y: p.y - 12, vx: 62, vy: speed * 0.96, dmg, color, r: 3.8 });
+      pushBullet(p.x, p.y - 24, 0, speed, 1.1, color, 4.5);
+      pushBullet(p.x - 14, p.y - 12, -62, speed * 0.96, 0.95, color, 3.8);
+      pushBullet(p.x + 14, p.y - 12, 62, speed * 0.96, 0.95, color, 3.8);
     } else {
-      this.bullets.push({ x: p.x - 7, y: p.y - 22, vx: 0, vy: speed, dmg: dmg * 1.15, color, r: 4.4 });
-      this.bullets.push({ x: p.x + 7, y: p.y - 22, vx: 0, vy: speed, dmg: dmg * 1.15, color, r: 4.4 });
-      this.bullets.push({ x: p.x - 16, y: p.y - 10, vx: -95, vy: speed * 0.94, dmg, color: '#ff3b9a', r: 3.8 });
-      this.bullets.push({ x: p.x + 16, y: p.y - 10, vx: 95, vy: speed * 0.94, dmg, color: '#ff3b9a', r: 3.8 });
+      pushBullet(p.x - 7, p.y - 22, 0, speed, 1.15, color, 4.4);
+      pushBullet(p.x + 7, p.y - 22, 0, speed, 1.15, color, 4.4);
+      pushBullet(p.x - 16, p.y - 10, -95, speed * 0.94, 0.95, '#ff3b9a', 3.8);
+      pushBullet(p.x + 16, p.y - 10, 95, speed * 0.94, 0.95, '#ff3b9a', 3.8);
     }
 
     sound.playShot(p.weaponLevel);
   }
 
-  damageEnemy(enemy, amount, index) {
+  fireDroneShots() {
+    if (this.enemies.length === 0) return;
+    const p = this.player;
+
+    // Ищем ближайшего врага
+    let target = this.enemies[0];
+    let bestDist = Infinity;
+    for (const e of this.enemies) {
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        target = e;
+      }
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const orbit = this.time * 3.8 + i * Math.PI;
+      const dx = p.x + Math.cos(orbit) * 44;
+      const dy = p.y + Math.sin(orbit) * 28;
+      const angle = Math.atan2(target.y - dy, target.x - dx);
+      this.bullets.push({
+        x: dx,
+        y: dy,
+        vx: Math.cos(angle) * 560,
+        vy: Math.sin(angle) * 560,
+        dmg: 0.9 * p.damageMul,
+        crit: false,
+        color: '#c4b5fd',
+        r: 3.4,
+      });
+    }
+  }
+
+  damageEnemy(enemy, amount, index, isCrit = false) {
     enemy.hp -= amount;
     enemy.hitFlash = 0.08;
+
+    if (isCrit && enemy.hp > 0) {
+      this.addFloatingText(enemy.x + (Math.random() - 0.5) * 16, enemy.y - 12, 'CRIT!', '#fbbf24');
+    }
 
     if (enemy.isBoss) {
       this.callbacks.onBossUpdate?.({
@@ -419,24 +537,27 @@ export class StarfighterGame {
 
   onEnemyDestroyed(enemy) {
     this.kills += 1;
+    if (enemy.isBoss) this.bossesKilled += 1;
+
     this.comboTimer = 3.2;
     this.combo = Math.min(8, this.combo + (enemy.isBoss ? 2 : 1));
     this.maxCombo = Math.max(this.maxCombo, this.combo);
 
     const points = Math.round(enemy.scoreValue * this.combo);
     this.score += points;
-    this.empCharge = Math.min(100, this.empCharge + (enemy.isBoss ? 40 : enemy.type === 'tank' ? 14 : 6.5));
+    const baseEmp = enemy.isBoss ? 45 : enemy.type === 'tank' ? 14 : 6.5;
+    this.empCharge = Math.min(100, this.empCharge + baseEmp * this.player.empGainMul);
 
     sound.playExplosion(enemy.isBoss || enemy.type === 'tank');
     this.shake = Math.max(this.shake, enemy.isBoss ? 18 : enemy.type === 'tank' ? 8 : 3.5);
     telegram.impact(enemy.isBoss ? 'heavy' : enemy.type === 'tank' ? 'medium' : 'light');
 
-    this.spawnParticles(enemy.x, enemy.y, enemy.color, enemy.isBoss ? 48 : 16, enemy.isBoss ? 260 : 150);
+    this.spawnParticles(enemy.x, enemy.y, enemy.color, enemy.isBoss ? 52 : 16, enemy.isBoss ? 270 : 150);
     this.shockwaves.push({
       x: enemy.x,
       y: enemy.y,
       r: 8,
-      maxR: enemy.isBoss ? 145 : enemy.radius * 2.4,
+      maxR: enemy.isBoss ? 150 : enemy.radius * 2.4,
       color: enemy.color,
       alpha: 0.85,
       lineWidth: enemy.isBoss ? 5 : 2.5,
@@ -444,31 +565,29 @@ export class StarfighterGame {
 
     this.addFloatingText(enemy.x, enemy.y, `+${points}`, enemy.isBoss ? '#fbbf24' : '#ffffff');
 
-    // Кристаллы опыта/очков
-    const gemCount = enemy.isBoss ? 10 : enemy.type === 'tank' ? 4 : 1;
+    const gemCount = enemy.isBoss ? 14 : enemy.type === 'tank' || enemy.type === 'sniper' ? 4 : 1;
     for (let i = 0; i < gemCount; i++) {
       this.gems.push({
-        x: enemy.x + (Math.random() - 0.5) * 24,
-        y: enemy.y + (Math.random() - 0.5) * 24,
-        vx: (Math.random() - 0.5) * 90,
-        vy: -40 + Math.random() * 60,
+        x: enemy.x + (Math.random() - 0.5) * 26,
+        y: enemy.y + (Math.random() - 0.5) * 26,
+        vx: (Math.random() - 0.5) * 110,
+        vy: -45 + Math.random() * 65,
         value: 25,
       });
     }
 
-    // Дроп бонусов
-    const dropChance = enemy.isBoss ? 1 : enemy.type === 'tank' ? 0.55 : 0.13;
+    const dropChance = enemy.isBoss ? 1 : enemy.type === 'tank' || enemy.type === 'sniper' ? 0.5 : 0.14;
     if (Math.random() < dropChance) {
       this.spawnPowerup(enemy.x, enemy.y);
       if (enemy.isBoss) {
-        this.spawnPowerup(enemy.x - 28, enemy.y + 10);
+        this.spawnPowerup(enemy.x - 32, enemy.y + 10);
       }
     }
 
     if (enemy.isBoss) {
       this.bossActive = false;
       this.callbacks.onBossUpdate?.(null);
-      this.waveCooldown = 1.8;
+      this.waveCooldown = 1.9;
     }
 
     this.emitHud();
@@ -480,6 +599,8 @@ export class StarfighterGame {
       POWERUP_TYPES.WEAPON,
       POWERUP_TYPES.OVERDRIVE,
       POWERUP_TYPES.SHIELD,
+      POWERUP_TYPES.DRONES,
+      POWERUP_TYPES.CRYO,
     ];
     if (this.player && this.player.lives < this.player.maxLives) {
       pool.push(POWERUP_TYPES.REPAIR);
@@ -497,35 +618,53 @@ export class StarfighterGame {
 
   collectPowerup(item) {
     const p = this.player;
-    sound.playPowerup();
     telegram.notify('success');
 
-    if (item.id === 'weapon') {
-      if (p.weaponLevel < 4) {
-        p.weaponLevel += 1;
-        this.addFloatingText(p.x, p.y - 30, `ОРУЖИЕ УР. ${p.weaponLevel}`, item.color);
-      } else {
-        this.score += 350;
-        this.addFloatingText(p.x, p.y - 30, 'МАКС. ОРУЖИЕ +350', item.color);
-      }
-    } else if (item.id === 'shield') {
-      if (!p.shield) {
-        p.shield = true;
-        this.addFloatingText(p.x, p.y - 30, 'ЩИТ АКТИВЕН', item.color);
-      } else {
-        this.score += 300;
-        this.addFloatingText(p.x, p.y - 30, 'ЩИТ +300', item.color);
-      }
-    } else if (item.id === 'overdrive') {
-      p.overdrive = 8.0;
-      this.addFloatingText(p.x, p.y - 30, 'ОВЕРДРАЙВ!', item.color);
-    } else if (item.id === 'repair') {
-      if (p.lives < p.maxLives) {
-        p.lives += 1;
-        this.addFloatingText(p.x, p.y - 30, '+1 ЖИЗНЬ', item.color);
-      } else {
-        this.score += 400;
-        this.addFloatingText(p.x, p.y - 30, 'РЕМОНТ +400', item.color);
+    if (item.id === 'cryo') {
+      sound.playCryo();
+      this.cryoTimer = 5.5;
+      this.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        r: 14,
+        maxR: Math.max(this.width, this.height) * 0.7,
+        color: '#60a5fa',
+        alpha: 0.75,
+        lineWidth: 4,
+      });
+      this.addFloatingText(p.x, p.y - 30, 'КРИО-ЗАМЕДЛЕНИЕ!', item.color);
+    } else {
+      sound.playPowerup();
+      if (item.id === 'weapon') {
+        if (p.weaponLevel < 4) {
+          p.weaponLevel += 1;
+          this.addFloatingText(p.x, p.y - 30, `ОРУЖИЕ УР. ${p.weaponLevel}`, item.color);
+        } else {
+          this.score += 350;
+          this.addFloatingText(p.x, p.y - 30, 'МАКС. ОРУЖИЕ +350', item.color);
+        }
+      } else if (item.id === 'shield') {
+        if (!p.shield) {
+          p.shield = true;
+          this.addFloatingText(p.x, p.y - 30, 'ЩИТ АКТИВЕН', item.color);
+        } else {
+          this.score += 300;
+          this.addFloatingText(p.x, p.y - 30, 'ЩИТ +300', item.color);
+        }
+      } else if (item.id === 'overdrive') {
+        p.overdrive = 8.0;
+        this.addFloatingText(p.x, p.y - 30, 'ОВЕРДРАЙВ!', item.color);
+      } else if (item.id === 'drones') {
+        p.dronesTimer = 12.0;
+        this.addFloatingText(p.x, p.y - 30, 'ДРОНЫ АКТИВИРОВАНЫ!', item.color);
+      } else if (item.id === 'repair') {
+        if (p.lives < p.maxLives) {
+          p.lives += 1;
+          this.addFloatingText(p.x, p.y - 30, '+1 ЖИЗНЬ', item.color);
+        } else {
+          this.score += 400;
+          this.addFloatingText(p.x, p.y - 30, 'РЕМОНТ +400', item.color);
+        }
       }
     }
 
@@ -578,6 +717,9 @@ export class StarfighterGame {
         wave: this.wave,
         kills: this.kills,
         maxCombo: this.maxCombo,
+        bossesKilled: this.bossesKilled,
+        gemsCollected: this.gemsCollected,
+        empUsed: this.empUsed,
       });
     }
   }
@@ -620,6 +762,9 @@ export class StarfighterGame {
       shield: this.player.shield,
       weaponLevel: this.player.weaponLevel,
       overdrive: this.player.overdrive,
+      dronesTimer: this.player.dronesTimer,
+      cryoTimer: this.cryoTimer,
+      gemsCollected: this.gemsCollected,
       combo: this.combo,
       comboPct: Math.max(0, Math.min(1, this.comboTimer / 3.2)),
       empCharge: Math.floor(this.empCharge),
@@ -628,10 +773,11 @@ export class StarfighterGame {
 
   update(dt) {
     this.time += dt;
+    const enemyDt = this.cryoTimer > 0 ? dt * 0.46 : dt;
 
-    // Звёздный фон крутится всегда (в меню тоже красиво)
     for (const s of this.stars) {
-      s.y += s.speed * dt * (this.state === 'playing' ? 1.25 : 0.6);
+      const starMul = this.state === 'playing' ? (this.cryoTimer > 0 ? 0.5 : 1.25) : 0.6;
+      s.y += s.speed * dt * starMul;
       if (s.y > this.height + 4) {
         s.y = -4;
         s.x = Math.random() * this.width;
@@ -643,8 +789,9 @@ export class StarfighterGame {
     const p = this.player;
     p.vx *= 0.82;
 
-    // Управление с клавиатуры (для теста на ПК)
-    const moveSpeed = 350;
+    if (this.cryoTimer > 0) this.cryoTimer = Math.max(0, this.cryoTimer - dt);
+
+    const moveSpeed = 355;
     let kx = 0;
     let ky = 0;
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) kx -= 1;
@@ -661,15 +808,25 @@ export class StarfighterGame {
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.overdrive > 0) p.overdrive = Math.max(0, p.overdrive - dt);
 
+    // Дроны-спутники
+    if (p.dronesTimer > 0) {
+      p.dronesTimer = Math.max(0, p.dronesTimer - dt);
+      p.droneFireTimer -= dt;
+      if (p.droneFireTimer <= 0) {
+        p.droneFireTimer = 0.34;
+        this.fireDroneShots();
+      }
+    }
+
     // Автострельба
     p.fireTimer -= dt;
-    const fireInterval = p.overdrive > 0 ? 0.085 : Math.max(0.115, 0.175 - p.weaponLevel * 0.014);
+    const baseInterval = p.overdrive > 0 ? 0.085 : Math.max(0.115, 0.175 - p.weaponLevel * 0.014);
+    const fireInterval = baseInterval / p.fireRateMul;
     if (p.fireTimer <= 0) {
       p.fireTimer = fireInterval;
       this.firePlayerWeapons();
     }
 
-    // Таймер комбо
     if (this.combo > 1) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) {
@@ -681,7 +838,7 @@ export class StarfighterGame {
     // Спавн волн
     if (!this.bossActive) {
       if (this.waveRemaining > 0) {
-        this.spawnTimer -= dt;
+        this.spawnTimer -= enemyDt;
         if (this.spawnTimer <= 0) {
           this.spawnWaveEnemy();
           this.waveRemaining -= 1;
@@ -700,7 +857,7 @@ export class StarfighterGame {
       const b = this.bullets[i];
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.y < -20 || b.x < -20 || b.x > this.width + 20) {
+      if (b.y < -20 || b.y > this.height + 20 || b.x < -20 || b.x > this.width + 20) {
         this.bullets.splice(i, 1);
       }
     }
@@ -708,22 +865,22 @@ export class StarfighterGame {
     // Враги
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      e.age += dt;
+      e.age += enemyDt;
       if (e.hitFlash > 0) e.hitFlash -= dt;
 
       if (e.type === 'scout') {
-        e.y += e.vy * dt;
+        e.y += e.vy * enemyDt;
         e.x = e.baseX + Math.sin(e.age * e.freq) * e.amp;
         e.x = Math.max(20, Math.min(this.width - 20, e.x));
       } else if (e.type === 'striker') {
         if (e.y < e.targetY) {
-          e.y += e.vy * dt;
+          e.y += e.vy * enemyDt;
         } else {
-          e.x += e.vx * dt;
+          e.x += e.vx * enemyDt;
           if (e.x < 26 || e.x > this.width - 26) e.vx *= -1;
-          e.y += 16 * dt;
+          e.y += 16 * enemyDt;
         }
-        e.fireTimer -= dt;
+        e.fireTimer -= enemyDt;
         if (e.fireTimer <= 0 && e.y > 40) {
           e.fireTimer = Math.max(1.05, 1.85 - this.wave * 0.06);
           const angle = Math.atan2(p.y - e.y, p.x - e.x);
@@ -738,8 +895,8 @@ export class StarfighterGame {
           });
         }
       } else if (e.type === 'tank') {
-        e.y += e.vy * dt;
-        e.fireTimer -= dt;
+        e.y += e.vy * enemyDt;
+        e.fireTimer -= enemyDt;
         if (e.fireTimer <= 0 && e.y > 30) {
           e.fireTimer = 1.9;
           [-0.28, 0, 0.28].forEach((offset) => {
@@ -756,38 +913,65 @@ export class StarfighterGame {
         }
       } else if (e.type === 'dasher') {
         if (e.state === 'enter') {
-          e.y += e.vy * dt;
-          if (e.y >= e.targetY) {
-            e.state = 'aim';
-          }
+          e.y += e.vy * enemyDt;
+          if (e.y >= e.targetY) e.state = 'aim';
         } else if (e.state === 'aim') {
-          // Мягко наводится на X игрока
-          e.x += (p.x - e.x) * Math.min(1, dt * 4.5);
-          e.aimTimer -= dt;
+          e.x += (p.x - e.x) * Math.min(1, enemyDt * 4.5);
+          e.aimTimer -= enemyDt;
           if (e.aimTimer <= 0) {
             e.state = 'dash';
             e.vy = 520 + this.wave * 15;
           }
         } else {
-          e.y += e.vy * dt;
+          e.y += e.vy * enemyDt;
+        }
+      } else if (e.type === 'sniper') {
+        if (e.y < e.targetY) {
+          e.y += e.vy * enemyDt;
+        } else {
+          e.y += 8 * enemyDt;
+          e.fireTimer -= enemyDt;
+          if (e.burstLeft > 0) {
+            e.burstDelay -= enemyDt;
+            if (e.burstDelay <= 0) {
+              e.burstDelay = 0.13;
+              e.burstLeft -= 1;
+              const spd = 340 + this.wave * 10;
+              this.enemyBullets.push({
+                x: e.x,
+                y: e.y + 12,
+                vx: Math.cos(e.aimAngle) * spd,
+                vy: Math.sin(e.aimAngle) * spd,
+                r: 4.5,
+                color: '#38bdf8',
+              });
+              if (e.burstLeft === 0) e.aiming = false;
+            }
+          } else if (e.fireTimer <= 0.75 && !e.aiming) {
+            e.aiming = true;
+            e.aimAngle = Math.atan2(p.y - e.y, p.x - e.x);
+          }
+          if (e.fireTimer <= 0) {
+            e.fireTimer = 2.4;
+            e.burstLeft = 3;
+            e.burstDelay = 0;
+          }
         }
       } else if (e.isBoss) {
         if (e.y < e.targetY) {
-          e.y += 95 * dt;
+          e.y += 95 * enemyDt;
         } else {
-          e.x += e.vx * dt;
+          e.x += e.vx * enemyDt;
           if (e.x < 72 || e.x > this.width - 72) e.vx *= -1;
           e.y = e.targetY + Math.sin(e.age * 2) * 10;
 
-          // Паттерны атак босса
-          e.fireTimer -= dt;
+          e.fireTimer -= enemyDt;
           if (e.fireTimer <= 0) {
             e.patternStep = (e.patternStep + 1) % 3;
             const enraged = e.hp < e.maxHp * 0.45;
             e.fireTimer = enraged ? 0.85 : 1.15;
 
             if (e.patternStep === 0) {
-              // Веерный залп
               const count = enraged ? 7 : 5;
               for (let k = 0; k < count; k++) {
                 const spread = (k / (count - 1) - 0.5) * 1.15;
@@ -801,7 +985,6 @@ export class StarfighterGame {
                 });
               }
             } else if (e.patternStep === 1) {
-              // Парные прицельные залпы из боковых пушек
               [-42, 42].forEach((ox) => {
                 const angle = Math.atan2(p.y - (e.y + 20), p.x - (e.x + ox));
                 this.enemyBullets.push({
@@ -814,7 +997,6 @@ export class StarfighterGame {
                 });
               });
             } else {
-              // Круговой залп
               const petals = enraged ? 12 : 8;
               const baseAngle = e.age * 1.4;
               for (let k = 0; k < petals; k++) {
@@ -831,8 +1013,7 @@ export class StarfighterGame {
             }
           }
 
-          // Вызов пары миньонов
-          e.minionTimer -= dt;
+          e.minionTimer -= enemyDt;
           if (e.minionTimer <= 0 && this.enemies.length < 4) {
             e.minionTimer = 6.2;
             this.enemies.push({
@@ -855,21 +1036,19 @@ export class StarfighterGame {
         }
       }
 
-      // Удаление улетевших врагов
       if (!e.isBoss && e.y > this.height + 50) {
         this.enemies.splice(i, 1);
         continue;
       }
 
-      // Столкновение пуль игрока с врагом
       let destroyed = false;
       for (let j = this.bullets.length - 1; j >= 0; j--) {
         const b = this.bullets[j];
         const dist = Math.hypot(b.x - e.x, b.y - e.y);
         if (dist < e.radius + b.r + 2) {
           this.bullets.splice(j, 1);
-          this.spawnParticles(b.x, b.y, b.color, 4, 80);
-          if (this.damageEnemy(e, b.dmg, i)) {
+          this.spawnParticles(b.x, b.y, b.color, b.crit ? 8 : 4, b.crit ? 120 : 80);
+          if (this.damageEnemy(e, b.dmg, i, b.crit)) {
             destroyed = true;
             break;
           }
@@ -877,11 +1056,10 @@ export class StarfighterGame {
       }
       if (destroyed) continue;
 
-      // Столкновение врага с игроком
       if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius - 2) {
         this.damagePlayer();
         if (!e.isBoss) {
-          this.damageEnemy(e, 999, i);
+          this.damageEnemy(e, 999, i, false);
         }
       }
     }
@@ -889,8 +1067,8 @@ export class StarfighterGame {
     // Пули врагов
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      b.x += b.vx * enemyDt;
+      b.y += b.vy * enemyDt;
       if (b.y > this.height + 24 || b.y < -24 || b.x < -24 || b.x > this.width + 24) {
         this.enemyBullets.splice(i, 1);
         continue;
@@ -901,13 +1079,13 @@ export class StarfighterGame {
       }
     }
 
-    // Бонусы (с мягким магнитом)
+    // Бонусы
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const item = this.powerups[i];
       const dist = Math.hypot(p.x - item.x, p.y - item.y);
-      if (dist < 110) {
-        item.x += ((p.x - item.x) / dist) * 240 * dt;
-        item.y += ((p.y - item.y) / dist) * 240 * dt;
+      if (dist < p.magnetRadius * 0.78) {
+        item.x += ((p.x - item.x) / Math.max(1, dist)) * 250 * dt;
+        item.y += ((p.y - item.y) / Math.max(1, dist)) * 250 * dt;
       } else {
         item.y += item.vy * dt;
       }
@@ -920,13 +1098,13 @@ export class StarfighterGame {
       }
     }
 
-    // Кристаллы очков
+    // Кристаллы
     for (let i = this.gems.length - 1; i >= 0; i--) {
       const g = this.gems[i];
       const dist = Math.hypot(p.x - g.x, p.y - g.y);
-      if (dist < 150) {
-        g.vx += ((p.x - g.x) / Math.max(1, dist)) * 1200 * dt;
-        g.vy += ((p.y - g.y) / Math.max(1, dist)) * 1200 * dt;
+      if (dist < p.magnetRadius) {
+        g.vx += ((p.x - g.x) / Math.max(1, dist)) * 1350 * dt;
+        g.vy += ((p.y - g.y) / Math.max(1, dist)) * 1350 * dt;
       } else {
         g.vy += 170 * dt;
       }
@@ -934,10 +1112,11 @@ export class StarfighterGame {
       g.y += g.vy * dt;
       g.vx *= 0.96;
 
-      if (dist < p.radius + 12) {
+      if (dist < p.radius + 14) {
         this.gems.splice(i, 1);
+        this.gemsCollected += 1;
         this.score += g.value * this.combo;
-        this.empCharge = Math.min(100, this.empCharge + 1.2);
+        this.empCharge = Math.min(100, this.empCharge + 1.3 * p.empGainMul);
       } else if (g.y > this.height + 24) {
         this.gems.splice(i, 1);
       }
@@ -983,14 +1162,12 @@ export class StarfighterGame {
     const ctx = this.ctx;
     ctx.save();
 
-    // Тряска камеры
     if (this.shake > 0.2) {
       const sx = (Math.random() - 0.5) * this.shake;
       const sy = (Math.random() - 0.5) * this.shake;
       ctx.translate(sx, sy);
     }
 
-    // Космический градиент
     const bg = ctx.createLinearGradient(0, 0, 0, this.height);
     bg.addColorStop(0, '#050816');
     bg.addColorStop(0.55, '#09102a');
@@ -998,7 +1175,6 @@ export class StarfighterGame {
     ctx.fillStyle = bg;
     ctx.fillRect(-20, -20, this.width + 40, this.height + 40);
 
-    // Мягкие туманности
     const neb1 = ctx.createRadialGradient(
       this.width * 0.2,
       this.height * 0.28,
@@ -1025,7 +1201,6 @@ export class StarfighterGame {
     ctx.fillStyle = neb2;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Звёзды
     for (const s of this.stars) {
       ctx.globalAlpha = s.alpha;
       ctx.fillStyle = s.tint;
@@ -1035,7 +1210,22 @@ export class StarfighterGame {
     }
     ctx.globalAlpha = 1;
 
-    // Ударные кольца
+    // Ледяная аура при Крио-замедлении
+    if (this.cryoTimer > 0) {
+      const cryoGrad = ctx.createRadialGradient(
+        this.width / 2,
+        this.height / 2,
+        this.width * 0.28,
+        this.width / 2,
+        this.height / 2,
+        this.height * 0.68
+      );
+      cryoGrad.addColorStop(0, 'rgba(96, 165, 250, 0)');
+      cryoGrad.addColorStop(1, 'rgba(96, 165, 250, 0.22)');
+      ctx.fillStyle = cryoGrad;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
     for (const sw of this.shockwaves) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, sw.alpha);
@@ -1049,7 +1239,6 @@ export class StarfighterGame {
       ctx.restore();
     }
 
-    // Кристаллы
     for (const g of this.gems) {
       ctx.save();
       ctx.translate(g.x, g.y);
@@ -1057,28 +1246,25 @@ export class StarfighterGame {
       ctx.fillStyle = '#67e8f9';
       ctx.shadowColor = '#38f2ff';
       ctx.shadowBlur = 8;
-      ctx.fillRect(-3.5, -3.5, 7, 7);
+      ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
       ctx.restore();
     }
 
-    // Бонусы
     for (const item of this.powerups) {
       drawPowerup(ctx, item, this.time);
     }
 
-    // Пули игрока
     for (const b of this.bullets) {
       ctx.save();
       ctx.fillStyle = b.color;
       ctx.shadowColor = b.color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = b.crit ? 14 : 10;
       ctx.beginPath();
       ctx.roundRect(b.x - 2.3, b.y - 9, 4.6, 16, 3);
       ctx.fill();
       ctx.restore();
     }
 
-    // Пули врагов
     for (const b of this.enemyBullets) {
       ctx.save();
       ctx.fillStyle = b.color;
@@ -1094,17 +1280,14 @@ export class StarfighterGame {
       ctx.restore();
     }
 
-    // Враги
     for (const e of this.enemies) {
       drawEnemy(ctx, e, this.time);
     }
 
-    // Игрок
     if (this.player && this.state !== 'menu' && this.state !== 'gameover') {
       drawPlayer(ctx, this.player, this.time);
     }
 
-    // Частицы
     for (const pt of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -1117,7 +1300,6 @@ export class StarfighterGame {
       ctx.restore();
     }
 
-    // Всплывающие тексты
     for (const ft of this.floatingTexts) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);

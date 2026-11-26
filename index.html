@@ -24,9 +24,12 @@
               <span class="hud-label">СЧЁТ</span>
               <span id="scoreValue" class="score-value">0</span>
             </div>
-            <div id="comboBadge" class="combo-badge hidden">
-              <span id="comboText">x2</span>
-              <div class="combo-bar"><div id="comboFill" class="combo-fill"></div></div>
+            <div class="hud-subrow">
+              <div id="comboBadge" class="combo-badge hidden">
+                <span id="comboText">x2</span>
+                <div class="combo-bar"><div id="comboFill" class="combo-fill"></div></div>
+              </div>
+              <span id="hudGems" class="gem-pill">💎 0</span>
             </div>
           </div>
 
@@ -45,7 +48,6 @@
           </div>
         </div>
 
-        <!-- Полоса HP босса -->
         <div id="bossBar" class="boss-bar hidden">
           <div class="boss-bar-head">
             <span id="bossName">ДРЕДНОУТ ОМЕГА</span>
@@ -56,7 +58,6 @@
           </div>
         </div>
 
-        <!-- Активные баффы -->
         <div id="buffRow" class="buff-row"></div>
       </header>
 
@@ -81,16 +82,21 @@
       <!-- Стартовый экран -->
       <section id="startScreen" class="overlay-screen">
         <div class="card hero-card">
-          <div class="pilot-pill">
-            <span class="pilot-dot"></span>
-            <span id="pilotGreeting">Пилот готов к вылету</span>
+          <div class="top-meta-bar">
+            <div class="pilot-pill">
+              <span class="pilot-dot"></span>
+              <span id="pilotGreeting">Пилот готов к вылету</span>
+            </div>
+            <div class="crystal-wallet" title="Кристаллы">
+              💎 <span id="walletCrystals">0</span>
+            </div>
           </div>
 
           <h1 class="game-title">
             NEON<br /><span>STARFIGHTER</span>
           </h1>
           <p class="game-subtitle">
-            Аркадный космический шутер для Telegram. Води пальцем, уклоняйся от залпов, собирай усиления и громи боссов!
+            Аркадный космический шутер для Telegram. Прокачивай корабли в ангаре, выполняй миссии и взлетай в топ рейтинга!
           </p>
 
           <div class="stats-strip">
@@ -99,14 +105,30 @@
               <strong id="startBestScore" class="stat-value">0</strong>
             </div>
             <div class="stat-pill">
-              <span class="stat-label">УПРАВЛЕНИЕ</span>
-              <strong class="stat-value">1 палец</strong>
+              <span class="stat-label">КОРАБЛЬ</span>
+              <strong id="startShipName" class="stat-value">СТРИЖ</strong>
             </div>
           </div>
 
           <button id="startBtn" class="primary-btn" type="button">
             В БОЙ
           </button>
+
+          <div class="nav-grid">
+            <button id="openHangarBtn" class="feature-btn" type="button">
+              <span class="feature-icon">🛠</span>
+              <span>Ангар</span>
+            </button>
+            <button id="openLeaderboardBtn" class="feature-btn" type="button">
+              <span class="feature-icon">🏆</span>
+              <span>Лидеры</span>
+            </button>
+            <button id="openMissionsBtn" class="feature-btn" type="button">
+              <span class="feature-icon">🎯</span>
+              <span>Миссии</span>
+              <span id="missionsDot" class="notify-dot hidden"></span>
+            </button>
+          </div>
 
           <div class="controls-row">
             <button id="soundToggleStart" class="secondary-btn" type="button">
@@ -116,12 +138,68 @@
               📳 Вибро: Вкл
             </button>
           </div>
+        </div>
+      </section>
 
-          <div class="tips-box">
-            <span>🎯 Автострельба включена</span>
-            <span>⚡ EMP-импульс сжигает пули (Пробел)</span>
-            <span>🛡️ Собирай апгрейды оружия и щиты</span>
+      <!-- Ангар (Корабли и Апгрейды) -->
+      <section id="hangarScreen" class="overlay-screen hidden">
+        <div class="card sheet-card">
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">🛠 АНГАР</h2>
+              <p class="sheet-sub">Корабли и постоянные модули</p>
+            </div>
+            <div class="crystal-wallet">💎 <span id="hangarCrystals">0</span></div>
           </div>
+
+          <div class="tab-bar">
+            <button id="tabShips" class="tab-btn active" type="button">Корабли</button>
+            <button id="tabUpgrades" class="tab-btn" type="button">Апгрейды</button>
+          </div>
+
+          <div id="hangarList" class="sheet-scroll"></div>
+
+          <button id="closeHangarBtn" class="secondary-btn" type="button">НАЗАД В МЕНЮ</button>
+        </div>
+      </section>
+
+      <!-- Таблица лидеров -->
+      <section id="leaderboardScreen" class="overlay-screen hidden">
+        <div class="card sheet-card">
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">🏆 ЛИДЕРЫ</h2>
+              <p id="leaderboardModeLabel" class="sheet-sub">Галактическая лига</p>
+            </div>
+            <button id="refreshLbBtn" class="icon-btn" type="button" title="Обновить">↻</button>
+          </div>
+
+          <div class="tab-bar">
+            <button id="tabGlobalLb" class="tab-btn active" type="button">Общий топ</button>
+            <button id="tabMyRuns" class="tab-btn" type="button">Мои рекорды</button>
+          </div>
+
+          <div id="leaderboardList" class="sheet-scroll"></div>
+          <p id="leaderboardHint" class="lb-hint"></p>
+
+          <button id="closeLeaderboardBtn" class="secondary-btn" type="button">НАЗАД В МЕНЮ</button>
+        </div>
+      </section>
+
+      <!-- Миссии -->
+      <section id="missionsScreen" class="overlay-screen hidden">
+        <div class="card sheet-card">
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">🎯 МИССИИ</h2>
+              <p class="sheet-sub">Выполняй цели и забирай кристаллы</p>
+            </div>
+            <div class="crystal-wallet">💎 <span id="missionsCrystals">0</span></div>
+          </div>
+
+          <div id="missionsList" class="sheet-scroll"></div>
+
+          <button id="closeMissionsBtn" class="secondary-btn" type="button">НАЗАД В МЕНЮ</button>
         </div>
       </section>
 
@@ -147,7 +225,9 @@
           <div class="final-score-box">
             <span class="stat-label">ИТОГОВЫЙ СЧЁТ</span>
             <strong id="finalScore" class="final-score">0</strong>
-            <span class="best-line">Лучший результат: <b id="finalBestScore">0</b></span>
+            <span class="best-line">
+              Рекорд: <b id="finalBestScore">0</b> • Награда: <b class="crystal-gain">+<span id="finalEarnedCrystals">0</span> 💎</b>
+            </span>
           </div>
 
           <div class="summary-grid">
@@ -165,16 +245,20 @@
             </div>
           </div>
 
+          <div id="missionCompletedAlert" class="mission-alert hidden"></div>
+
           <div class="modal-actions">
             <button id="retryBtn" class="primary-btn" type="button">ИГРАТЬ СНОВА</button>
-            <button id="shareBtn" class="secondary-btn" type="button">📤 ПОДЕЛИТЬСЯ РЕКОРДОМ</button>
+            <div class="controls-row">
+              <button id="overLeaderboardBtn" class="secondary-btn" type="button">🏆 Лидеры</button>
+              <button id="shareBtn" class="secondary-btn" type="button">📤 Поделиться</button>
+            </div>
             <button id="homeFromOverBtn" class="ghost-btn" type="button">В ГЛАВНОЕ МЕНЮ</button>
           </div>
         </div>
       </section>
 
-      <!-- Тост-уведомление -->
-      <div id="toast" class="toast hidden">Скопировано в буфер обмена</div>
+      <div id="toast" class="toast hidden">Готово</div>
     </div>
   </div>
 
