@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#060814" />
+  <title>NEON STARFIGHTER — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div class="game-frame">
+      <canvas id="gameCanvas" aria-label="Игровое поле Neon Starfighter"></canvas>
+
+      <!-- Игровой HUD -->
+      <header id="hud" class="hud hidden">
+        <div class="hud-top">
+          <div class="hud-left">
+            <div class="score-block">
+              <span class="hud-label">СЧЁТ</span>
+              <span id="scoreValue" class="score-value">0</span>
+            </div>
+            <div id="comboBadge" class="combo-badge hidden">
+              <span id="comboText">x2</span>
+              <div class="combo-bar"><div id="comboFill" class="combo-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <span id="waveBadge" class="wave-badge">ВОЛНА 1</span>
+            <div id="livesRow" class="lives-row" aria-label="Жизни"></div>
+          </div>
+
+          <div class="hud-right">
+            <button id="soundToggleHud" class="icon-btn" type="button" aria-label="Звук" title="Звук">
+              🔊
+            </button>
+            <button id="pauseBtn" class="icon-btn" type="button" aria-label="Пауза" title="Пауза">
+              ⏸
+            </button>
+          </div>
+        </div>
+
+        <!-- Полоса HP босса -->
+        <div id="bossBar" class="boss-bar hidden">
+          <div class="boss-bar-head">
+            <span id="bossName">ДРЕДНОУТ ОМЕГА</span>
+            <span id="bossHpText">100%</span>
+          </div>
+          <div class="boss-bar-track">
+            <div id="bossHpFill" class="boss-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Активные баффы -->
+        <div id="buffRow" class="buff-row"></div>
+      </header>
+
+      <!-- Плавающий баннер волны / босса -->
+      <div id="banner" class="wave-banner hidden">
+        <div id="bannerSub" class="banner-sub">СЕКТОР 1</div>
+        <div id="bannerTitle" class="banner-title">ВОЛНА 1</div>
+      </div>
+
+      <!-- Кнопка EMP-волны -->
+      <div id="empWrap" class="emp-wrap hidden">
+        <button id="empBtn" class="emp-btn" type="button" disabled aria-label="EMP импульс">
+          <svg class="emp-ring" viewBox="0 0 64 64">
+            <circle class="emp-ring-bg" cx="32" cy="32" r="28"></circle>
+            <circle id="empRingProgress" class="emp-ring-fg" cx="32" cy="32" r="28"></circle>
+          </svg>
+          <span class="emp-icon">⚡</span>
+          <span id="empLabel" class="emp-label">0%</span>
+        </button>
+      </div>
+
+      <!-- Стартовый экран -->
+      <section id="startScreen" class="overlay-screen">
+        <div class="card hero-card">
+          <div class="pilot-pill">
+            <span class="pilot-dot"></span>
+            <span id="pilotGreeting">Пилот готов к вылету</span>
+          </div>
+
+          <h1 class="game-title">
+            NEON<br /><span>STARFIGHTER</span>
+          </h1>
+          <p class="game-subtitle">
+            Аркадный космический шутер для Telegram. Води пальцем, уклоняйся от залпов, собирай усиления и громи боссов!
+          </p>
+
+          <div class="stats-strip">
+            <div class="stat-pill">
+              <span class="stat-label">РЕКОРД</span>
+              <strong id="startBestScore" class="stat-value">0</strong>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">УПРАВЛЕНИЕ</span>
+              <strong class="stat-value">1 палец</strong>
+            </div>
+          </div>
+
+          <button id="startBtn" class="primary-btn" type="button">
+            В БОЙ
+          </button>
+
+          <div class="controls-row">
+            <button id="soundToggleStart" class="secondary-btn" type="button">
+              🔊 Звук: Вкл
+            </button>
+            <button id="hapticToggleStart" class="secondary-btn" type="button">
+              📳 Вибро: Вкл
+            </button>
+          </div>
+
+          <div class="tips-box">
+            <span>🎯 Автострельба включена</span>
+            <span>⚡ EMP-импульс сжигает пули (Пробел)</span>
+            <span>🛡️ Собирай апгрейды оружия и щиты</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Экран паузы -->
+      <section id="pauseScreen" class="overlay-screen hidden">
+        <div class="card modal-card">
+          <h2 class="modal-title">ПАУЗА</h2>
+          <p class="modal-desc">Корабль переведён в режим ожидания</p>
+          <div class="modal-actions">
+            <button id="resumeBtn" class="primary-btn" type="button">ПРОДОЛЖИТЬ</button>
+            <button id="restartFromPauseBtn" class="secondary-btn" type="button">НАЧАТЬ ЗАНОВО</button>
+            <button id="homeFromPauseBtn" class="ghost-btn" type="button">В ГЛАВНОЕ МЕНЮ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Экран завершения игры -->
+      <section id="gameOverScreen" class="overlay-screen hidden">
+        <div class="card modal-card">
+          <div id="newRecordBadge" class="new-record hidden">🏆 НОВЫЙ РЕКОРД!</div>
+          <h2 class="modal-title danger-title">МИССИЯ ЗАВЕРШЕНА</h2>
+
+          <div class="final-score-box">
+            <span class="stat-label">ИТОГОВЫЙ СЧЁТ</span>
+            <strong id="finalScore" class="final-score">0</strong>
+            <span class="best-line">Лучший результат: <b id="finalBestScore">0</b></span>
+          </div>
+
+          <div class="summary-grid">
+            <div class="summary-cell">
+              <span class="stat-label">ВОЛНА</span>
+              <strong id="finalWave">1</strong>
+            </div>
+            <div class="summary-cell">
+              <span class="stat-label">СБИТО</span>
+              <strong id="finalKills">0</strong>
+            </div>
+            <div class="summary-cell">
+              <span class="stat-label">МАКС. КОМБО</span>
+              <strong id="finalMaxCombo">x1</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="retryBtn" class="primary-btn" type="button">ИГРАТЬ СНОВА</button>
+            <button id="shareBtn" class="secondary-btn" type="button">📤 ПОДЕЛИТЬСЯ РЕКОРДОМ</button>
+            <button id="homeFromOverBtn" class="ghost-btn" type="button">В ГЛАВНОЕ МЕНЮ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Тост-уведомление -->
+      <div id="toast" class="toast hidden">Скопировано в буфер обмена</div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
