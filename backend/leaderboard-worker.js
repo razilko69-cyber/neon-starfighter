@@ -1,12 +1,3 @@
-/**
- * Готовый Cloudflare Worker для глобальной онлайн-таблицы лидеров NEON STARFIGHTER.
- *
- * Что нужно в Cloudflare:
- * 1. Создайте KV Namespace и привяжите его под именем LEADERBOARD_KV.
- * 2. (Опционально, рекомендуется) Добавьте секрет TELEGRAM_BOT_TOKEN для криптографической проверки initData.
- * 3. Задеплойте Worker и вставьте его URL в src/leaderboard.js -> LEADERBOARD_API_URL.
- */
-
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -62,6 +53,12 @@ export default {
 
     const url = new URL(request.url);
 
+    if (request.method === 'GET' && url.pathname === '/') {
+      return new Response(JSON.stringify({ ok: true, service: 'neon-starfighter-leaderboard' }), {
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
     if (request.method === 'GET' && url.pathname === '/leaderboard') {
       const raw = await env.LEADERBOARD_KV.get(TOP_KEY);
       const entries = raw ? JSON.parse(raw) : [];
@@ -76,10 +73,10 @@ export default {
       const wave = Math.max(1, Math.min(999, Math.floor(Number(body.wave || 1))));
       const ship = ['viper', 'phantom', 'titan'].includes(body.ship) ? body.ship : 'viper';
 
-      let userId = String(body.userId || '').slice(0, 32);
-      let name = String(body.name || 'Пилот').slice(0, 24);
+      let userId = String(body.userId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      let name = String(body.name || 'Пилот').trim().slice(0, 24) || 'Пилот';
 
-      if (env.TELEGRAM_BOT_TOKEN) {
+      if (env.TELEGRAM_BOT_TOKEN && body.initData) {
         const verifiedUser = await verifyTelegramInitData(body.initData, env.TELEGRAM_BOT_TOKEN);
         if (!verifiedUser) {
           return new Response(JSON.stringify({ error: 'Invalid Telegram initData' }), {
@@ -87,8 +84,8 @@ export default {
             headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
           });
         }
-        userId = String(verifiedUser.id);
-        name = String(verifiedUser.first_name || 'Пилот').slice(0, 24);
+        userId = `tg_${verifiedUser.id}`;
+        name = String(verifiedUser.first_name || 'Пилот').trim().slice(0, 24) || 'Пилот';
       }
 
       if (!userId || score <= 0) {
@@ -107,10 +104,11 @@ export default {
           existing.score = score;
           existing.wave = wave;
           existing.ship = ship;
-          existing.name = name;
         }
+        existing.name = name;
+        existing.updatedAt = Date.now();
       } else {
-        entries.push({ id: userId, name, score, wave, ship });
+        entries.push({ id: userId, name, score, wave, ship, updatedAt: Date.now() });
       }
 
       entries.sort((a, b) => b.score - a.score);
@@ -118,7 +116,7 @@ export default {
       await env.LEADERBOARD_KV.put(TOP_KEY, JSON.stringify(trimmed));
 
       const rank = trimmed.findIndex((e) => String(e.id) === userId) + 1;
-      return new Response(JSON.stringify({ ok: true, rank }), {
+      return new Response(JSON.stringify({ ok: true, rank, total: trimmed.length }), {
         headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
       });
     }

@@ -299,6 +299,11 @@ async function renderLeaderboard() {
     els.leaderboardHint.textContent = 'Побей рекорды пилотов лиги! Для общего онлайна между друзьями подключи готовый backend/leaderboard-worker.js.';
   }
 
+  if (entries.length === 0) {
+    els.leaderboardList.innerHTML = `<div class="item-card"><p class="item-desc">Онлайн-таблица пока пуста — сыграй первый вылет и займи 1-е место!</p></div>`;
+    return;
+  }
+
   els.leaderboardList.innerHTML = entries.map((item) => {
     const ship = store.getShip(item.ship);
     const rankClass = item.rank === 1 ? 'top1' : item.rank === 2 ? 'top2' : item.rank === 3 ? 'top3' : '';

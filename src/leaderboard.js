@@ -1,8 +1,8 @@
 import { telegram } from './telegram.js';
 
-// После деплоя backend/leaderboard-worker.js вставьте сюда URL вашего Cloudflare Worker,
-// например: 'https://neon-starfighter-api.<ваш-субдомен>.workers.dev'
-export const LEADERBOARD_API_URL = '';
+export const LEADERBOARD_API_URL = 'https://neon-starfighter-leaderboard.razilko-games.workers.dev';
+
+const CLIENT_ID_KEY = 'neon_starfighter_client_id_v1';
 
 const FALLBACK_LEAGUE = [
   { id: 'npc_1', name: 'Алекс Нова', score: 34200, wave: 12, ship: 'titan' },
@@ -14,6 +14,17 @@ const FALLBACK_LEAGUE = [
   { id: 'npc_7', name: 'Кадет Зеро', score: 2300, wave: 2, ship: 'viper' },
 ];
 
+function getOrCreateClientId() {
+  const tgId = telegram.getUserId();
+  if (tgId) return `tg_${tgId}`;
+  let cid = localStorage.getItem(CLIENT_ID_KEY);
+  if (!cid) {
+    cid = `web_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+    localStorage.setItem(CLIENT_ID_KEY, cid);
+  }
+  return cid;
+}
+
 export class LeaderboardService {
   isOnlineEnabled() {
     return Boolean(LEADERBOARD_API_URL);
@@ -23,6 +34,7 @@ export class LeaderboardService {
     if (!this.isOnlineEnabled() || score <= 0) {
       return { mode: 'league' };
     }
+    const userId = getOrCreateClientId();
     try {
       const resp = await fetch(`${LEADERBOARD_API_URL}/score`, {
         method: 'POST',
@@ -30,7 +42,7 @@ export class LeaderboardService {
         body: JSON.stringify({
           initData: telegram.getInitData(),
           name: telegram.getPilotName() || 'Пилот',
-          userId: telegram.getUserId(),
+          userId,
           score: Math.floor(score),
           wave,
           ship,
@@ -45,11 +57,19 @@ export class LeaderboardService {
   }
 
   async fetchGlobal({ bestScore, bestWave, selectedShip }) {
-    const myId = telegram.getUserId() || 'local_player';
+    const myId = getOrCreateClientId();
     const myName = telegram.getPilotName() || 'Пилот';
 
     if (this.isOnlineEnabled()) {
       try {
+        // Если у игрока уже есть рекорд, аккуратно синхронизируем его в общий рейтинг
+        if (bestScore > 0) {
+          await this.submitScore({
+            score: bestScore,
+            wave: bestWave || 1,
+            ship: selectedShip || 'viper',
+          });
+        }
         const resp = await fetch(`${LEADERBOARD_API_URL}/leaderboard`);
         if (resp.ok) {
           const payload = await resp.json();
@@ -61,7 +81,7 @@ export class LeaderboardService {
           return { mode: 'online', entries };
         }
       } catch {
-        // Fallback на Галактическую лигу
+        // Fallback при отсутствии сети
       }
     }
 
