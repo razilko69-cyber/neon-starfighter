@@ -2,3 +2,11 @@ backend/node_modules/
 backend/.cloudflare/
 backend/dist/
 .DS_Store
+
+node_modules/
+test-results/
+playwright-report/
+.env*
+.dev.vars*
+
+/dist/

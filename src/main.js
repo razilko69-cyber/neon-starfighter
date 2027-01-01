@@ -1,3 +1,4 @@
+import { drawPlayer } from './entities.js';
 import { StarfighterGame } from './game.js';
 import { telegram } from './telegram.js';
 import { sound } from './audio.js';
@@ -73,8 +74,6 @@ const els = {
 
   newRecordBadge: document.getElementById('newRecordBadge'),
   finalScore: document.getElementById('finalScore'),
-  finalBestScore: document.getElementById('finalBestScore'),
-  finalEarnedCrystals: document.getElementById('finalEarnedCrystals'),
   finalWave: document.getElementById('finalWave'),
   finalKills: document.getElementById('finalKills'),
   finalMaxCombo: document.getElementById('finalMaxCombo'),
@@ -87,8 +86,12 @@ const els = {
 };
 
 let lastResult = { score: 0, wave: 1 };
-let soundEnabled = true;
-let hapticEnabled = true;
+const soundKey = 'neon_sound';
+const hapticKey = 'neon_haptic';
+let soundEnabled = localStorage.getItem(soundKey) !== 'off';
+let hapticEnabled = localStorage.getItem(hapticKey) !== 'off';
+sound.setEnabled(soundEnabled);
+telegram.setHapticEnabled(hapticEnabled);
 let hangarTab = 'ships';
 let leaderboardTab = 'global';
 let bannerTimer = null;
@@ -118,6 +121,12 @@ function updateToggleUI() {
 function syncProfileUI() {
   const { bestScore, crystals } = store.data;
   const ship = store.getShip();
+  const ctx = document.getElementById('shipPreview').getContext('2d');
+  ctx.clearRect(0, 0, 360, 360);
+  ctx.save();
+  ctx.scale(5, 5);
+  drawPlayer(ctx, { x: 36, y: 33, vx: 0, shipId: ship.id, shipColor: ship.color, shipAccent: ship.accent }, 0);
+  ctx.restore();
   els.startBestScore.textContent = bestScore.toLocaleString('ru-RU');
   els.startShipName.textContent = ship.name;
   els.walletCrystals.textContent = crystals.toLocaleString('ru-RU');
@@ -254,7 +263,9 @@ function renderMissions() {
   }).join('');
 }
 
+let leaderboardRequest = 0;
 async function renderLeaderboard() {
+  const request = ++leaderboardRequest;
   els.tabGlobalLb.classList.toggle('active', leaderboardTab === 'global');
   els.tabMyRuns.classList.toggle('active', leaderboardTab === 'mine');
 
@@ -291,12 +302,13 @@ async function renderLeaderboard() {
     selectedShip: store.data.selectedShip,
   });
 
+  if (request !== leaderboardRequest) return;
   if (mode === 'online') {
     els.leaderboardModeLabel.textContent = '🌍 Глобальный онлайн-рейтинг';
     els.leaderboardHint.textContent = 'Общая таблица игроков в реальном времени.';
   } else {
     els.leaderboardModeLabel.textContent = '🌌 Галактическая лига';
-    els.leaderboardHint.textContent = 'Побей рекорды пилотов лиги! Для общего онлайна между друзьями подключи готовый backend/leaderboard-worker.js.';
+    els.leaderboardHint.textContent = 'Офлайн-режим. Сравни свой рекорд с результатами виртуальных пилотов.';
   }
 
   if (entries.length === 0) {
@@ -312,13 +324,16 @@ async function renderLeaderboard() {
       <div class="lb-row ${item.isMe ? 'me' : ''}">
         <div class="lb-rank ${rankClass}">${medal}</div>
         <div>
-          <div class="lb-name">${item.name}${item.isMe ? ' (ты)' : ''}</div>
-          <div class="lb-meta">${ship.name} • Волна ${item.wave || 1}</div>
+          <div class="lb-name"><span class="pilot-name"></span>${item.isMe ? ' (ты)' : ''}</div>
+          <div class="lb-meta">${ship.name} • Волна ${Number(item.wave) || 1}</div>
         </div>
         <div class="lb-score">${Number(item.score || 0).toLocaleString('ru-RU')}</div>
       </div>
     `;
   }).join('');
+  els.leaderboardList.querySelectorAll('.pilot-name').forEach((el, i) => {
+    el.textContent = entries[i].name;
+  });
 }
 
 function hideAllScreens() {
@@ -341,7 +356,7 @@ const game = new StarfighterGame(els.canvas, {
   onHudUpdate(data) {
     els.scoreValue.textContent = data.score.toLocaleString('ru-RU');
     els.hudGems.textContent = `💎 ${data.gemsCollected}`;
-    els.waveBadge.textContent = `ВОЛНА ${data.wave}`;
+    els.waveBadge.textContent = game.practice ? `БОСС ${data.wave / 3}` : `ВОЛНА ${data.wave}`;
 
     if (data.combo > 1) {
       els.comboBadge.classList.remove('hidden');
@@ -388,10 +403,18 @@ const game = new StarfighterGame(els.canvas, {
 
   onGameOver(result) {
     lastResult = result;
-    const summary = store.recordRun(result);
+    const summary = game.practice
+      ? { earnedCrystals: 0, newlyCompleted: [], isNewRecord: false }
+      : store.recordRun(result);
+    els.gameOverScreen.querySelector('.modal-title').textContent =
+      game.practice ? 'ТРЕНИРОВКА ЗАВЕРШЕНА' : 'МИССИЯ ЗАВЕРШЕНА';
+    els.gameOverScreen.querySelector('.best-line').textContent = game.practice
+      ? `Побеждено боссов: ${result.bossesKilled} · Без наград и рейтинга`
+      : `Рекорд: ${store.data.bestScore.toLocaleString('ru-RU')} · Награда: +${summary.earnedCrystals} 💎`;
+    els.shareBtn.parentElement.classList.toggle('hidden', game.practice);
     syncProfileUI();
 
-    leaderboard.submitScore({
+    if (!game.practice) leaderboard.submitScore({
       score: result.score,
       wave: result.wave,
       ship: store.data.selectedShip,
@@ -401,9 +424,8 @@ const game = new StarfighterGame(els.canvas, {
     els.empWrap.classList.add('hidden');
     els.newRecordBadge.classList.toggle('hidden', !summary.isNewRecord);
     els.finalScore.textContent = result.score.toLocaleString('ru-RU');
-    els.finalBestScore.textContent = store.data.bestScore.toLocaleString('ru-RU');
-    els.finalEarnedCrystals.textContent = String(summary.earnedCrystals);
-    els.finalWave.textContent = String(result.wave);
+    els.finalWave.previousElementSibling.textContent = game.practice ? 'БОСС' : 'ВОЛНА';
+    els.finalWave.textContent = String(game.practice ? result.wave / 3 : result.wave);
     els.finalKills.textContent = String(result.kills);
     els.finalMaxCombo.textContent = `x${result.maxCombo}`;
 
@@ -419,12 +441,13 @@ const game = new StarfighterGame(els.canvas, {
   },
 });
 
-function startNewRun() {
+function startNewRun(practice = game.practice) {
   hideAllScreens();
   els.hud.classList.remove('hidden');
   els.empWrap.classList.remove('hidden');
   telegram.setBackButton(true, () => game.pause());
   game.start({
+    practice,
     ship: store.getShip(),
     upgrades: store.data.upgrades,
   });
@@ -432,6 +455,7 @@ function startNewRun() {
 
 function goHome() {
   game.toMenu();
+  els.banner.classList.add('hidden');
   els.hud.classList.add('hidden');
   els.empWrap.classList.add('hidden');
   hideAllScreens();
@@ -441,9 +465,10 @@ function goHome() {
 }
 
 // Навигация
-els.startBtn.addEventListener('click', startNewRun);
-els.retryBtn.addEventListener('click', startNewRun);
-els.restartFromPauseBtn.addEventListener('click', startNewRun);
+els.startBtn.addEventListener('click', () => startNewRun(false));
+document.getElementById('practiceBtn').addEventListener('click', () => startNewRun(true));
+els.retryBtn.addEventListener('click', () => startNewRun());
+els.restartFromPauseBtn.addEventListener('click', () => startNewRun());
 els.resumeBtn.addEventListener('click', () => game.resume());
 els.pauseBtn.addEventListener('click', () => game.pause());
 els.homeFromPauseBtn.addEventListener('click', goHome);
@@ -535,6 +560,7 @@ els.missionsList.addEventListener('click', (e) => {
 // Настройки звука и вибро
 const toggleSound = () => {
   soundEnabled = !soundEnabled;
+  localStorage.setItem(soundKey, soundEnabled ? 'on' : 'off');
   sound.setEnabled(soundEnabled);
   if (soundEnabled) sound.unlock();
   updateToggleUI();
@@ -544,6 +570,7 @@ els.soundToggleHud.addEventListener('click', toggleSound);
 
 els.hapticToggleStart.addEventListener('click', () => {
   hapticEnabled = !hapticEnabled;
+  localStorage.setItem(hapticKey, hapticEnabled ? 'on' : 'off');
   telegram.setHapticEnabled(hapticEnabled);
   if (hapticEnabled) telegram.impact('light');
   updateToggleUI();

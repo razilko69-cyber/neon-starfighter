@@ -75,6 +75,7 @@ export class StarfighterGame {
       lastY: 0,
     };
 
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize();
     this.bindInputs();
     this.loop = this.loop.bind(this);
@@ -138,7 +139,8 @@ export class StarfighterGame {
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
-      this.keys.add(code);
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.state === 'playing') this.keys.add(code);
       if (this.state === 'playing') {
         if (code === 'Space') {
           e.preventDefault();
@@ -151,6 +153,7 @@ export class StarfighterGame {
       }
     });
 
+    window.addEventListener('blur', () => this.pause());
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
     });
@@ -213,7 +216,10 @@ export class StarfighterGame {
       armorLevel: up.armor || 0,
     };
 
-    this.startWave(1);
+    this.practice = Boolean(this.loadout.practice);
+    this.keys.clear();
+    this.callbacks.onBossUpdate?.(null);
+    this.startWave(this.practice ? 3 : 1);
     this.emitHud();
     telegram.impact('medium');
   }
@@ -221,6 +227,7 @@ export class StarfighterGame {
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.keys.clear();
     this.pointer.active = false;
     this.callbacks.onPause?.();
   }
@@ -248,6 +255,7 @@ export class StarfighterGame {
     this.wave = waveNum;
     const isBossWave = waveNum % 3 === 0;
     this.bossActive = isBossWave;
+    this.pendingBoss = null;
     this.waveCooldown = 1.4;
 
     // Бонус брони: шанс получить щит на старте новой волны
@@ -261,14 +269,11 @@ export class StarfighterGame {
     if (isBossWave) {
       this.waveRemaining = 0;
       const bossName = BOSS_NAMES[((waveNum / 3 - 1) | 0) % BOSS_NAMES.length];
-      this.callbacks.onBanner?.(`ВНИМАНИЕ • ВОЛНА ${waveNum}`, bossName, true);
+      const warning = this.practice ? `ТРЕНИРОВКА • БОСС ${waveNum / 3}` : `ВНИМАНИЕ • ВОЛНА ${waveNum}`;
+      this.callbacks.onBanner?.(warning, bossName, true);
       sound.playBossWarning();
       telegram.notify('warning');
-      setTimeout(() => {
-        if (this.state === 'playing' && this.wave === waveNum) {
-          this.spawnBoss(waveNum, bossName);
-        }
-      }, 1100);
+      this.pendingBoss = { name: bossName, delay: 1.1 };
     } else {
       this.waveRemaining = 9 + waveNum * 3;
       this.spawnTimer = 0.7;
@@ -287,7 +292,8 @@ export class StarfighterGame {
       name,
       x: this.width / 2,
       y: -70,
-      targetY: 118,
+      targetY: 194,
+      entering: true,
       vx: 72 + tier * 14,
       radius: 46,
       hp: maxHp,
@@ -836,6 +842,14 @@ export class StarfighterGame {
     }
 
     // Спавн волн
+    // Отсчёт идёт только в игровом времени, включая повторные старты.
+    if (this.pendingBoss) {
+      this.pendingBoss.delay -= dt;
+      if (this.pendingBoss.delay <= 0) {
+        this.spawnBoss(this.wave, this.pendingBoss.name);
+        this.pendingBoss = null;
+      }
+    }
     if (!this.bossActive) {
       if (this.waveRemaining > 0) {
         this.spawnTimer -= enemyDt;
@@ -847,7 +861,7 @@ export class StarfighterGame {
       } else if (this.enemies.length === 0) {
         this.waveCooldown -= dt;
         if (this.waveCooldown <= 0) {
-          this.startWave(this.wave + 1);
+          this.startWave(this.wave + (this.practice ? 3 : 1));
         }
       }
     }
@@ -958,8 +972,9 @@ export class StarfighterGame {
           }
         }
       } else if (e.isBoss) {
-        if (e.y < e.targetY) {
-          e.y += 95 * enemyDt;
+        if (e.entering) {
+          e.y = Math.min(e.targetY, e.y + 128 * enemyDt);
+          e.entering = e.y < e.targetY;
         } else {
           e.x += e.vx * enemyDt;
           if (e.x < 72 || e.x > this.width - 72) e.vx *= -1;
@@ -1162,7 +1177,7 @@ export class StarfighterGame {
     const ctx = this.ctx;
     ctx.save();
 
-    if (this.shake > 0.2) {
+    if (this.shake > 0.2 && !this.reducedMotion) {
       const sx = (Math.random() - 0.5) * this.shake;
       const sy = (Math.random() - 0.5) * this.shake;
       ctx.translate(sx, sy);

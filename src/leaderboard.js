@@ -27,7 +27,8 @@ function getOrCreateClientId() {
 
 export class LeaderboardService {
   isOnlineEnabled() {
-    return Boolean(LEADERBOARD_API_URL);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    return !local && !document.querySelector('meta[name=neon-offline]') && Boolean(LEADERBOARD_API_URL);
   }
 
   async submitScore({ score, wave, ship }) {
@@ -62,14 +63,6 @@ export class LeaderboardService {
 
     if (this.isOnlineEnabled()) {
       try {
-        // Если у игрока уже есть рекорд, аккуратно синхронизируем его в общий рейтинг
-        if (bestScore > 0) {
-          await this.submitScore({
-            score: bestScore,
-            wave: bestWave || 1,
-            ship: selectedShip || 'viper',
-          });
-        }
         const resp = await fetch(`${LEADERBOARD_API_URL}/leaderboard`);
         if (resp.ok) {
           const payload = await resp.json();

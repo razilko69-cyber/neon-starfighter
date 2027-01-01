@@ -8,7 +8,15 @@
   />
   <meta name="theme-color" content="#060814" />
   <title>NEON STARFIGHTER — Telegram Mini App</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script>
+    // Обычному браузеру для запуска не нужен Telegram SDK.
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /tgWebApp(Data|Version|Platform)=/.test(location.hash)) {
+      const sdk = document.createElement('script');
+      sdk.src = 'https://telegram.org/js/telegram-web-app.js';
+      window.telegramReady = new Promise(resolve => { sdk.onload = sdk.onerror = resolve; });
+      document.head.append(sdk);
+    }
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -95,10 +103,9 @@
           <h1 class="game-title">
             NEON<br /><span>STARFIGHTER</span>
           </h1>
-          <p class="game-subtitle">
-            Аркадный космический шутер для Telegram. Прокачивай корабли в ангаре, выполняй миссии и взлетай в топ рейтинга!
-          </p>
-
+          <div class="launch-bay" aria-hidden="true">
+            <canvas id="shipPreview" width="360" height="360"></canvas>
+          </div>
           <div class="stats-strip">
             <div class="stat-pill">
               <span class="stat-label">РЕКОРД</span>
@@ -114,6 +121,9 @@
             В БОЙ
           </button>
 
+          <button id="practiceBtn" class="secondary-btn" type="button">
+            Бой с боссами <small>Тренировка без наград</small>
+          </button>
           <div class="nav-grid">
             <button id="openHangarBtn" class="feature-btn" type="button">
               <span class="feature-icon">🛠</span>
@@ -138,6 +148,7 @@
               📳 Вибро: Вкл
             </button>
           </div>
+          <p class="flight-help">Автоогонь · <span class="touch-tip">Веди корабль пальцем · ⚡ EMP</span><span class="key-tip">WASD / стрелки · Пробел — EMP · P — пауза</span></p>
         </div>
       </section>
 
@@ -225,9 +236,7 @@
           <div class="final-score-box">
             <span class="stat-label">ИТОГОВЫЙ СЧЁТ</span>
             <strong id="finalScore" class="final-score">0</strong>
-            <span class="best-line">
-              Рекорд: <b id="finalBestScore">0</b> • Награда: <b class="crystal-gain">+<span id="finalEarnedCrystals">0</span> 💎</b>
-            </span>
+            <span class="best-line"></span>
           </div>
 
           <div class="summary-grid">
@@ -262,6 +271,11 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module">
+    if (window.telegramReady) {
+      await Promise.race([window.telegramReady, new Promise(resolve => setTimeout(resolve, 5000))]);
+    }
+    await import('./src/main.js');
+  </script>
 </body>
 </html>

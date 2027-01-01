@@ -1004,3 +1004,76 @@ body {
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* Стартовая площадка */
+#startScreen {
+  background: linear-gradient(#06081988, transparent 40%, #060819cc 76%);
+  backdrop-filter: none;
+}
+.overlay-screen { overflow-y: auto; touch-action: pan-y; }
+.overlay-screen > .card { margin-block: auto; }
+.hero-card {
+  padding: 0 6px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.hero-card .game-title {
+  font: italic 1000 clamp(26px, 8.9vw, 39px)/.95 system-ui, sans-serif;
+  letter-spacing: -.045em;
+  margin: 20px 0 0;
+}
+.hero-card .game-title::first-line { font-size: 1.52em; }
+.launch-bay {
+  position: relative;
+  height: clamp(95px, 23dvh, 214px);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse closest-side, #344cc05c, transparent);
+}
+#shipPreview { height: 100%; position: absolute; }
+.launch-bay::before, .launch-bay::after {
+  content: "";
+  position: absolute;
+  height: 84%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #38f2ff55;
+  outline: 1px dashed #7e9aff66;
+  outline-offset: 6px;
+}
+.launch-bay::after {
+  height: 79%;
+  border: 3px solid transparent;
+  border-inline-color: #57f4ff99;
+  outline: none;
+  transform: rotate(35deg);
+}
+.hero-card .stat-pill { background: none; border: 0; padding: 2px; }
+.hero-card .stats-strip { background: linear-gradient(#778eb177,#778eb177) center / 1px 78% no-repeat; }
+#practiceBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 13px;
+  background: #281e49cc;
+  border-color: #af91ff77;
+}
+#practiceBtn small { font-weight: 500; color: #decfff; }
+.flight-help { margin-top: 16px; color: #bec9e5; font-size: 12px; }
+.touch-tip { display: none; }
+@media (pointer: coarse) {
+  .key-tip { display: none; }
+  .touch-tip { display: inline; }
+}
+@media (max-height: 700px) {
+  .launch-bay { height: 95px; }
+  .hero-card .game-title { font-size: 26px; margin-top: 6px; }
+  .hero-card .top-meta-bar { margin-bottom: 6px; }
+  .hero-card .controls-row button { padding-inline: 3px; }
+}
+button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
